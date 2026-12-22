@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import polars as pl
 
 from . import sketch
@@ -37,7 +38,7 @@ METRICS = [
     Metric("nw_10", "Souls at 10:00", "Economy", +1, "souls", 1.5, "the outcome of laning and farming"),
     Metric("nw_20", "Souls at 20:00", "Economy", +1, "souls", 1.2),
     Metric("souls_per_min", "Souls per minute", "Economy", +1, "souls", 1.0),
-    Metric("last_hits_10", "Last hits by 10:00", "Laning", +1, "count", 1.2,
+    Metric("lane_souls_10", "Trooper souls by 10:00", "Laning", +1, "souls", 1.2,
            "lane troopers are the main income all game"),
     Metric("lane_nw_diff_10", "Souls vs your lane opponents at 10:00", "Laning", +1, "souls", 1.3, "won or lost lane"),
     Metric("denies_10", "Denies by 10:00", "Laning", +1, "count", 0.4, "each deny takes the orb's souls from your lane opponent"),
@@ -112,6 +113,9 @@ GOOD, BAD = 0.75, 0.25  # percentile thresholds for strengths / things to improv
 
 
 def _with_derived(df: pl.DataFrame) -> pl.DataFrame:
+    from .features import with_lane_souls_10
+
+    df = with_lane_souls_10(df)
     df = df.with_columns(time_dead_share=pl.col("time_dead_s") / pl.col("duration_s").cast(pl.Float64))
     if "unspent_per_min" in df.columns:
         # souls held divided by income: rich players hold more simply because they earn more
@@ -232,6 +236,7 @@ def build_review(
         "grade": grade,
         "lobby_grades": lobby_grades,
         "economy": economy(feats, ref, peer_ref, tier_ref),
+        "lane_extraction": lane_extraction(tables, geom, slot),
         "style": _style_summary(style, hs, assets) if style else None,
         "comparisons": comparisons,
         "improve": [c["key"] for c in improve],
@@ -301,7 +306,7 @@ def _fights(tables: dict[str, pl.DataFrame], slot: int, team: int, assets: Asset
 # (key, label, higher_is_better) ranked among the 12 players of the same match
 LOBBY_METRICS = [
     ("nw_10", "Souls at 10:00", True),
-    ("last_hits_10", "Last hits by 10:00", True),
+    ("lane_souls_10", "Trooper souls by 10:00", True),
     ("souls_per_min", "Souls per minute", True),
     ("hero_damage_per_min", "Hero damage per minute", True),
     ("kill_participation", "Kill participation", True),
@@ -313,9 +318,15 @@ LOBBY_METRICS = [
 
 def _lobby(tables: dict[str, pl.DataFrame], slot: int, team: int, lane: str | None, assets: Assets) -> dict[str, Any]:
     """Your rank among the other players of the same match: a benchmark at your own level."""
-    f = tables["player_features"].join(tables["players"].select("player_slot", "laning_lane", "hero_id"), on=["player_slot", "hero_id"])
+    from .features import with_lane_souls_10
+
+    f = with_lane_souls_10(tables["player_features"]).join(
+        tables["players"].select("player_slot", "laning_lane", "hero_id"), on=["player_slot", "hero_id"]
+    )
     rows = []
     for key, label, higher in LOBBY_METRICS:
+        if key not in f.columns:
+            continue
         vals = f.select("player_slot", "team", key).drop_nulls()
         mine = vals.filter(pl.col("player_slot") == slot)
         if mine.is_empty():
@@ -328,7 +339,7 @@ def _lobby(tables: dict[str, pl.DataFrame], slot: int, team: int, lane: str | No
                      "team_rank": int(team_better.sum()) + 1, "team_of": team_vals.height,
                      "lobby_median": float(vals[key].median())})
     opponents = [
-        {"hero": assets.hero_name(r["hero_id"]), "nw_10": r["nw_10"], "deaths": r["deaths"], "last_hits_10": r.get("last_hits_10")}
+        {"hero": assets.hero_name(r["hero_id"]), "nw_10": r["nw_10"], "deaths": r["deaths"], "lane_souls_10": r.get("lane_souls_10")}
         for r in f.filter((pl.col("team") != team) & (pl.col("laning_lane") == lane)).iter_rows(named=True)
     ]
     return {"metrics": rows, "lane_opponents": opponents}
@@ -529,6 +540,181 @@ def economy(feats: dict[str, Any], ref: dict | None, peer_ref: dict | None, tier
     if you is None:
         return None
     return {"you": you, "top": (ref or {}).get("eco"), "level": (peer_ref or {}).get("eco"), "tier": (tier_ref or {}).get("eco")}
+
+
+# ---------------------------------------------------------------- lane soul extraction waterfall (0–9:00)
+# Trooper bounty is 100 + 2/min, 4 troopers every 30 s, split 1 / 0.54 / 0.36 / 0.25 / 0.20 / 0.16
+# across 1..6 nearby allies. Uses the exact 9:00 (540 s) stat snapshot so there is zero interpolation
+# error and no 9:00–12:00 lane-collapse bleed.
+_TROOPER_SHARE = {0: 0.0, 1: 1.00, 2: 0.54, 3: 0.36, 4: 0.25, 5: 0.20, 6: 0.16}
+_LANE_END_S = 540
+_LANE_CORRIDOR_U = 1650.0  # ~42 m in Source units (trooper drop range)
+_WAVE_RANGE_U = 2800.0     # ~42 m drop range + ranged-shooter offset around the combat_type==2 hero centroid
+_DEATH_RETURN_CAP_S = 35   # max seconds of post-death base + zipline travel back to wave
+_BASE_RETURN_CAP_S = 30    # max seconds of voluntary base-recall zipline travel back to wave
+
+
+def lane_extraction(tables: dict[str, pl.DataFrame], geom: MapGeometry | None, slot: int) -> dict[str, Any] | None:
+    """0–9:00 lane trooper soul extraction and additive deficit waterfall for `slot`."""
+    pos = tables.get("positions")
+    stats = tables.get("stats")
+    players_df = tables.get("players")
+    if geom is None or pos is None or pos.is_empty() or stats is None or stats.is_empty() or players_df is None or players_df.is_empty():
+        return None
+
+    snap = stats.filter(pl.col("time_s") == _LANE_END_S)
+    if snap.is_empty():
+        return None
+    by_slot = {int(r["player_slot"]): r for r in snap.iter_rows(named=True)}
+    if slot not in by_slot:
+        return None
+
+    players = {int(r["player_slot"]): r for r in players_df.iter_rows(named=True)}
+    me = players.get(slot)
+    if not me or not me.get("laning_lane"):
+        return None
+    team, lane_name = me["team"], me["laning_lane"]
+    slot_team = {s: r["team"] for s, r in players.items()}
+
+    ts_grid = np.arange(30, _LANE_END_S)
+    p_win = pos.filter((pl.col("t") >= 30) & (pl.col("t") < _LANE_END_S))
+    if p_win.is_empty():
+        return None
+    x_np, y_np = p_win["x"].to_numpy(), p_win["y"].to_numpy()
+    near_idx, near_dist = geom.nearest_lane(x_np, y_np)
+    p_win = p_win.with_columns(
+        near_lane=pl.Series("near_lane", np.where((near_dist <= _LANE_CORRIDOR_U) & (np.abs(y_np) < 7500), near_idx, -1), dtype=pl.Int8),
+        in_base=pl.Series("in_base", np.abs(y_np) >= 7500),
+    )
+
+    wave_xy: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    for li in range(len(geom.lane_names)):
+        c2 = p_win.filter((pl.col("health") > 0) & (pl.col("near_lane") == li) & (pl.col("combat_type") == 2))
+        if c2.height < 10:
+            c2 = p_win.filter((pl.col("health") > 0) & (pl.col("near_lane") == li))
+        agg = c2.group_by("t").agg(wx=pl.col("x").mean(), wy=pl.col("y").mean()).sort("t")
+        if agg.height:
+            wave_xy[li] = (
+                np.interp(ts_grid, agg["t"].to_numpy(), agg["wx"].to_numpy()),
+                np.interp(ts_grid, agg["t"].to_numpy(), agg["wy"].to_numpy()),
+            )
+
+    slot_arrs: dict[int, dict[str, np.ndarray]] = {}
+    for s in players:
+        ps = p_win.filter(pl.col("player_slot") == s).sort("t")
+        if ps.height != len(ts_grid):
+            continue
+        health, nl, in_base = ps["health"].to_numpy(), ps["near_lane"].to_numpy(), ps["in_base"].to_numpy()
+        px, py = ps["x"].to_numpy(), ps["y"].to_numpy()
+        in_wave = np.full(len(ts_grid), -1, dtype=np.int8)
+        for li, (wx, wy) in wave_xy.items():
+            msk = (health > 0) & (nl == li)
+            d = np.hypot(px - wx, py - wy)
+            in_wave[msk & (d <= _WAVE_RANGE_U)] = li
+        slot_arrs[s] = {"health": health, "nl": nl, "in_base": in_base, "in_wave": in_wave}
+
+    if slot not in slot_arrs:
+        return None
+
+    team_lane_cnt = {(tm, li): np.zeros(len(ts_grid), dtype=np.int32) for tm in (0, 1) for li in range(len(geom.lane_names))}
+    for s, a in slot_arrs.items():
+        for li in range(len(geom.lane_names)):
+            team_lane_cnt[(slot_team[s], li)] += (a["in_wave"] == li)
+
+    bounty_per_s = (4.0 / 30.0) * (100.0 + 2.0 * (ts_grid / 60.0))
+    bounty_per_s[:10] = 0.0  # first wave arrives ~0:30 and dies ~0:40
+    full_duo_s = 0.54 * bounty_per_s
+    baseline = float(full_duo_s.sum())
+
+    a = slot_arrs[slot]
+    exp_s = np.zeros(len(ts_grid))
+    for li in range(len(geom.lane_names)):
+        msk = a["in_wave"] == li
+        if msk.any():
+            cnt = team_lane_cnt[(team, li)][msk]
+            exp_s[msk] = np.array([_TROOPER_SHARE.get(int(n), 0.16) for n in cnt]) * bounty_per_s[msk]
+
+    sn = by_slot[slot]
+    glc = float(sn.get("gold_lane_creep") or 0)
+    glco = float(sn.get("gold_lane_creep_orbs") or 0)
+    actual = glc + glco
+
+    side = [s for s, r in players.items() if r["team"] == team and r.get("laning_lane") == lane_name and s in by_slot]
+    opp = [s for s, r in players.items() if r["team"] != team and r.get("laning_lane") == lane_name and s in by_slot]
+    opp_denies = float(sum(by_slot[o].get("denies") or 0 for o in opp))
+    opp_gd = float(sum(by_slot[o].get("gold_denied") or 0 for o in opp))
+    loss_deny = opp_gd / max(1, len(opp)) if opp else 0.0
+    opp_totals = [float((by_slot[o].get("gold_lane_creep") or 0) + (by_slot[o].get("gold_lane_creep_orbs") or 0)) for o in opp]
+    vs_opp = actual - float(np.mean(opp_totals)) if opp_totals else None
+
+    partners = [s for s in side if s != slot]
+    duo_extraction = None
+    if len(partners) == 1:
+        psn = by_slot[partners[0]]
+        partner_tot = float((psn.get("gold_lane_creep") or 0) + (psn.get("gold_lane_creep_orbs") or 0))
+        duo_extraction = (actual + partner_tot) / (2.0 * baseline)
+
+    # Partition every non-in-wave second into:
+    #   0: dead + post-death base/zipline return (stops on reaching wave or detouring into jungle)
+    #   1: voluntary base recall + zipline return
+    #   2: off lane (jungle / roam outside base)
+    #   3: in lane, far from wave (excluding death/base return)
+    health, nl, in_base, in_wave = a["health"], a["nl"], a["in_base"], a["in_wave"]
+    bucket = np.full(len(ts_grid), -1, dtype=np.int8)
+    ret_death = False
+    ret_base = False
+    death_ret_s = 0
+    base_ret_s = 0
+    for i in range(len(ts_grid)):
+        if health[i] == 0:
+            bucket[i] = 0
+            ret_death, ret_base, death_ret_s = True, False, 0
+        elif in_wave[i] >= 0:
+            ret_death = ret_base = False
+        elif ret_death and death_ret_s < _DEATH_RETURN_CAP_S and (in_base[i] or nl[i] >= 0):
+            death_ret_s += 1
+            bucket[i] = 0
+        elif in_base[i]:
+            ret_death, ret_base, base_ret_s = False, True, 0
+            bucket[i] = 1
+        elif ret_base and base_ret_s < _BASE_RETURN_CAP_S and nl[i] >= 0:
+            base_ret_s += 1
+            bucket[i] = 1
+        else:
+            ret_death = ret_base = False
+            bucket[i] = 2 if nl[i] < 0 else 3
+
+    loss_dead = float(full_duo_s[bucket == 0].sum())
+    loss_base = float(full_duo_s[bucket == 1].sum())
+    loss_away = float(full_duo_s[bucket == 2].sum())
+    loss_too_far = float(full_duo_s[bucket == 3].sum())
+    present = in_wave >= 0
+    share_shift = float((exp_s[present] - full_duo_s[present]).sum())
+    predicted = float(exp_s.sum()) - loss_deny
+    residual = actual - predicted
+
+    return {
+        "window_s": _LANE_END_S,
+        "baseline": round(baseline),
+        "actual": round(actual),
+        "ground_melee": round(glc),
+        "floating": round(glco),
+        "extraction": actual / baseline,
+        "duo_extraction": duo_extraction,
+        "vs_opp": round(vs_opp) if vs_opp is not None else None,
+        "loss_dead": round(loss_dead),
+        "loss_base": round(loss_base),
+        "loss_away": round(loss_away),
+        "loss_too_far": round(loss_too_far),
+        "share_shift": round(share_shift),
+        "loss_deny": round(loss_deny),
+        "opp_denies": round(opp_denies),
+        "my_denies": int(sn.get("denies") or 0),
+        "predicted": round(predicted),
+        "residual": round(residual),
+        "ground_gap_lb": round(max(0.0, (glco + loss_deny) - glc)),
+        "melee_lb": round(max(0.0, (glc - glco) - loss_deny)),
+    }
 
 
 # ---------------------------------------------------------------- reference summaries

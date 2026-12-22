@@ -238,3 +238,47 @@ def test_heat_puts_every_base_at_the_bottom(dataset, tables):
         # early on, players stand on their own half: after rotating, that's the bottom (y < 0) for both teams
         own_half = sum(s for ix, iy, s in h["cells"] if iy >= 28)
         assert own_half > 0.6, (team, own_half)
+
+
+def test_lane_extraction_waterfall(tables, geom):
+    """0–9:00 lane extraction computes an exact additive waterfall and safely handles missing geom."""
+    from deadlock_helper.review import lane_extraction
+
+    assert lane_extraction(tables, None, slot=2) is None
+    le = lane_extraction(tables, geom, slot=2)
+    assert le is not None
+    assert le["window_s"] == 540 and le["baseline"] > 3500
+    assert le["actual"] == le["ground_melee"] + le["floating"] and le["actual"] > 0
+    assert 0 < le["extraction"] < 2 and le["duo_extraction"] is not None
+    # Waterfall steps add up to actual within rounding
+    reconstructed = (
+        le["baseline"] - le["loss_dead"] - le["loss_base"] - le["loss_away"] - le["loss_too_far"]
+        + le["share_shift"] - le["loss_deny"] + le["residual"]
+    )
+    assert abs(reconstructed - le["actual"]) <= 3
+    assert le["loss_base"] >= 0
+    # Lower bounds are mutually exclusive and non-negative
+    assert le["ground_gap_lb"] >= 0 and le["melee_lb"] >= 0
+    assert not (le["ground_gap_lb"] > 0 and le["melee_lb"] > 0)
+
+
+def test_lane_souls_10_replaces_last_hits_10(tables, geom):
+    """lane_souls_10 replaces last_hits_10 across reviews, lobby rankings, grades, badges, and legacy parquet."""
+    from deadlock_helper import badges, grades, review
+    from deadlock_helper.assets import Assets
+    from deadlock_helper.features import with_lane_souls_10
+
+    # Legacy table without lane_souls_10 derives it from eco_lasthits + eco_orbs
+    legacy = tables["player_features"].drop("lane_souls_10")
+    derived = with_lane_souls_10(legacy)
+    assert "lane_souls_10" in derived.columns
+    assert derived["lane_souls_10"].to_list() == (legacy["eco_lasthits"] + legacy["eco_orbs"]).to_list()
+
+    # Lobby & review metrics use lane_souls_10 instead of last_hits_10
+    lobby = review._lobby({**tables, "player_features": legacy}, slot=2, team=0, lane="green", assets=Assets({}, {}, {}))
+    keys = [m["key"] for m in lobby["metrics"]]
+    assert "lane_souls_10" in keys and "last_hits_10" not in keys
+    assert any(m.key == "lane_souls_10" for m in review.METRICS) and not any(m.key == "last_hits_10" for m in review.METRICS)
+    assert any(k == "lane_souls_10" for k, _, _ in grades.MEASURES) and not any(k == "last_hits_10" for k, _, _ in grades.MEASURES)
+    surgeon = next(b for b in badges.BADGES if b.key == "surgeon")
+    assert surgeon.col == "lane_souls_10" and surgeon.unit == "souls"
