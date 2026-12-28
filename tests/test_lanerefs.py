@@ -129,3 +129,10 @@ def test_fetch_demo_url_caches_valve_replay_link(tmp_path, monkeypatch):
     assert r1["available"] is True and r1["demo_url"].endswith(".dem.bz2")
     assert r2["demo_url"] == r1["demo_url"]
     assert len(calls) == 1  # second call served from disk cache
+
+
+def test_fetch_demo_url_only_links_to_valve(tmp_path, monkeypatch):
+    for url in ("https://evil.example/x.valve.net/a.dem.bz2", "javascript:alert(1)", None):
+        monkeypatch.setattr(lanerefs, "get_json_sync", lambda path, timeout=20, url=url: {"demo_url": url})
+        r = lanerefs.fetch_demo_url(Paths(tmp_path), 5)
+        assert r["available"] is False and r["demo_url"] is None

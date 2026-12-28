@@ -214,6 +214,12 @@ Per-game letter grades (S, A+ … C-, D, F; `grades.py`; explained to players on
   version 2 → 3: rank correlation 0.31 → 0.32 (low-rank lobbies 0.29 → 0.31), consistency 0.80 → 0.81, AUC
   0.73 → 0.71, top-10% grades in losses 18% → 19%, our MVP = the game's MVP 74% → 77%, the game's top 3 in
   ours 66% → 68%. That game: 6th of 12, 2nd on the team (the game's MVP rank: 3rd).
+- **Version 5** (2026-12-28): trooper souls by 10:00 (ground orbs, melee kills and floating orbs) replace last
+  hits by 10:00, because souls no longer need the killing blow. Over 418,674 players they follow net worth at
+  10:00 a little better (correlation 0.48 against 0.46) and the lead over the lane opponents too (0.37 against
+  0.31). The grade itself barely moves, 4 → 5: rank correlation 0.209 → 0.208 (low-rank lobbies 0.226 → 0.225),
+  consistency 0.89 both, AUC 0.72 both, top-10% grades in losses 17% both. These were measured on the current
+  benchmark with a different sample from the versions above, so compare 4 with 5 only.
 - **Sources for the design.** Deadlock's MVP score as reverse-engineered by the community (z-scores per
   hero, no win term; https://github.com/Maxalon/DeadlockAnalytics), Riot's champion-and-role percentile
   grades, HLTV's equal-weight components; the common complaints (supports undervalued, unexplained

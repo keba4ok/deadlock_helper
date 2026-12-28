@@ -286,8 +286,9 @@ def test_lane_souls_10_replaces_last_hits_10(tables, geom):
     from deadlock_helper.assets import Assets
     from deadlock_helper.features import with_lane_souls_10
 
-    # Legacy table without lane_souls_10 derives it from eco_lasthits + eco_orbs
-    legacy = tables["player_features"].drop("lane_souls_10")
+    # never stored, always worked out from eco_lasthits + eco_orbs
+    legacy = tables["player_features"]
+    assert "lane_souls_10" not in legacy.columns
     derived = with_lane_souls_10(legacy)
     assert "lane_souls_10" in derived.columns
     assert derived["lane_souls_10"].to_list() == (legacy["eco_lasthits"] + legacy["eco_orbs"]).to_list()

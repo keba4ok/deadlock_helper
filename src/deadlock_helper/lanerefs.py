@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from collections import defaultdict
@@ -36,10 +37,10 @@ FALLBACK_RANK_NAMES = {
 _ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI"}
 
 _QUALITY_LABELS = {
-    4: "Exact 4/4 laneup",
-    3: "Exact enemy duo (3/4)",
-    2: "Same ally + 1 enemy (3/4)",
-    1: "Same enemy laner (2/4)",
+    4: "Same four heroes",
+    3: "Same opponents",
+    2: "Same partner, one opponent",
+    1: "One same opponent",
 }
 
 
@@ -491,6 +492,8 @@ def fetch_demo_url(paths: Paths, match_id: int) -> dict[str, Any]:
     except (APIError, httpx.HTTPError, ValueError) as exc:
         return {"match_id": match_id, "available": False, "demo_url": None, "error": str(exc)}
     demo_url = raw.get("demo_url") if isinstance(raw, dict) else None
+    if not re.match(r"https?://[a-z0-9.-]+\.valve\.net/", str(demo_url or "")):  # the page links to it: Valve's servers only
+        demo_url = None
     out = {
         "match_id": match_id,
         "available": bool(demo_url),

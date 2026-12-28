@@ -32,7 +32,7 @@ function phasePanel(title, sub, blk, { isLane = false, multi = false } = {}) {
 
   const facts = [
     h("div", { class: "dm-stat" },
-      h("span", {}, "Net (dealt − taken)"),
+      h("span", {}, "Dealt minus taken"),
       h("b", { class: netCls }, fmtSigned(blk.net))),
     h("div", { class: "dm-stat" },
       h("span", {}, "Dealt / taken"),
@@ -41,16 +41,16 @@ function phasePanel(title, sub, blk, { isLane = false, multi = false } = {}) {
   if (isLane && blk.opp_dealt != null) {
     const oppCls = (blk.vs_opp_dealt ?? 0) > 200 ? "ahead" : (blk.vs_opp_dealt ?? 0) < -200 ? "behind" : "";
     facts.push(h("div", { class: "dm-stat", "data-tip": "Your 0–9:00 hero damage minus the average of your lane opponents' 0–9:00 hero damage." },
-      h("span", {}, "vs. lane opp dealt"),
+      h("span", {}, "Against lane opponents"),
       h("b", { class: oppCls }, fmtSigned(blk.vs_opp_dealt))));
   } else if (!isLane && blk.team_dealt_share != null) {
     facts.push(h("div", { class: "dm-stat" },
-      h("span", {}, "Team hero dmg share"),
+      h("span", {}, "Share of team damage"),
       h("b", {}, pct(blk.team_dealt_share))));
   }
   if (!isLane && !multi && blk.lobby_dealt_rank != null) {
     facts.push(h("div", { class: "dm-stat" },
-      h("span", {}, "Lobby rank (dealt · taken)"),
+      h("span", {}, "Place in the game (dealt · taken)"),
       h("b", {}, `${ordinal(blk.lobby_dealt_rank)} · ${ordinal(blk.lobby_taken_rank)}`)));
   }
 
@@ -65,26 +65,26 @@ function phasePanel(title, sub, blk, { isLane = false, multi = false } = {}) {
   return h("div", { class: "dm-panel" },
     h("div", { class: "dm-head" }, h("h3", {}, title), h("small", { class: "muted" }, sub)),
     h("div", { class: "dm-bars" },
-      barRow("Hero damage dealt", blk.dealt, maxVal, "#d07a12", { tip: "Post-resist damage dealt to enemy heroes." }),
-      barRow("Hero damage taken", blk.taken, maxVal, "#c9564e", { tip: "Post-resist damage taken from enemy heroes." }),
+      barRow("Hero damage dealt", blk.dealt, maxVal, "#d07a12", { tip: "Damage dealt to enemy heroes, after resists." }),
+      barRow("Hero damage taken", blk.taken, maxVal, "#c9564e", { tip: "Damage taken from enemy heroes, after resists." }),
       isLane && blk.opp_dealt != null
-        ? barRow("Lane opp dealt (avg)", blk.opp_dealt, maxVal, "#6f7c78", { muted: true, tip: "Mean 0–9:00 hero damage dealt by your lane opponents." })
+        ? barRow("Lane opponents dealt", blk.opp_dealt, maxVal, "#6f7c78", { muted: true, tip: "Mean 0–9:00 hero damage dealt by your lane opponents." })
         : null),
     h("div", { class: "dm-stats" }, facts),
     h("div", { class: "dm-extras small muted" },
       extras.map(([k, v]) => h("span", {}, `${k} `, h("b", {}, fmtK(v))))));
 }
 
-export function damageSummaryWindow(ds, { meta = null, account = null, title = "Damage dealt & taken (laning vs. total)" } = {}) {
+export function damageSummaryWindow(ds, { meta = null, account = null, title = "Damage dealt and taken" } = {}) {
   if (!ds || !ds.total) return null;
   const multi = Array.isArray(ds.per_game) && ds.per_game.length > 0;
 
-  const table = multi ? h("details", { class: "le-games", open: true },
-    h("summary", {}, `Per-game damage breakdown (${ds.per_game.length} games)`),
+  const table = multi ? h("details", { class: "le-games" },
+    h("summary", {}, `Game by game (${ds.per_game.length})`),
     h("div", { class: "table-scroll ov-panel", style: { marginTop: "0.6rem" } },
       h("table", { class: "ov-table le-table" },
         h("thead", {}, h("tr", {},
-          ["Game", "W/L", "Lane dealt", "Lane taken", "Lane net", "Opp dealt", "Total dealt", "Total taken", "Total net", "Mitigated", "Obj dmg"].map((c, i) =>
+          ["Game", "Result", "Lane dealt", "Lane taken", "Difference", "Opponents dealt", "Game dealt", "Game taken", "Difference", "Mitigated", "Objectives"].map((c, i) =>
             h("th", { class: i >= 2 ? "num" : null }, c)))),
         h("tbody", {}, ds.per_game.map((g) => {
           const href = account != null ? `#/review/${g.match_id}/${account}` : null;
@@ -112,13 +112,13 @@ export function damageSummaryWindow(ds, { meta = null, account = null, title = "
   return h("section", { class: "window damage-summary" },
     h("header", { class: "window-title" },
       h("h2", {}, title),
-      h("small", {}, multi ? `median of ${ds.games} games · exact snapshots` : "exact 9:00 & final snapshots")),
+      h("small", {}, multi ? `median of your last ${ds.games} games` : "this game")),
     h("div", { class: "window-body" },
       h("div", { class: "dm-grid" },
-        phasePanel("Laning (0–9:00)", "exact 9:00 snapshot", ds.lane, { isLane: true, multi }),
-        phasePanel("Full game", "final match snapshot", ds.total, { isLane: false, multi })),
+        phasePanel("Laning (0–9:00)", "heroes only", ds.lane, { isLane: true, multi }),
+        phasePanel("Full game", "heroes only", ds.total, { isLane: false, multi })),
       table,
       h("p", { class: "small muted", style: { marginTop: "0.85rem" } },
-        "Post-resist hero damage from Valve's exact 9:00 and end-of-match stat snapshots. ",
-        "For per-ability sources and damage taken per enemy hero over time, open any game's Souls & damage tab.")));
+        "Damage after resists, from the match data at 9:00 and at the end. ",
+        multi ? "For damage by ability and by enemy hero, open a game's Souls & damage tab." : "The Souls & damage tab splits it by ability and by enemy hero.")));
 }

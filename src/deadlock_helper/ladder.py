@@ -45,7 +45,7 @@ MEASURES = {
 LOCAL_MEASURES = {
     "lane_souls_10": ("Trooper souls by 10:00", "souls", True),
 }
-HIDDEN = {"last_hits"}  # still used by the hero pool, but not drawn on the ladder (see above)
+HIDDEN = {"last_hits"}  # not drawn on the ladder (see above)
 _local_cache: dict[tuple, dict[int, dict[str, Any]]] = {}
 
 

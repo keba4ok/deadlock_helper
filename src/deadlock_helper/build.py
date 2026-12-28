@@ -21,12 +21,12 @@ from .config import Paths
 from .discover import leaderboard_lookup
 from .extract import TABLES, extract_match
 from .geometry import MapGeometry
-from .userdata import drop_local
+from .userdata import drop_local, scan_files
 
 
 def scan(paths: Paths, table: str) -> pl.LazyFrame:
     """Lazy view over one built table, e.g. `scan(paths, "items").filter(...)`."""
-    return pl.scan_parquet(paths.table_dir(table) / "*.parquet")
+    return scan_files(paths.table_dir(table))
 
 
 def _parts(paths: Paths, table: str) -> set[str]:

@@ -2,7 +2,9 @@
 
 import numpy as np
 import polars as pl
+import pytest
 
+from deadlock_helper.config import Paths
 from deadlock_helper.features import FEATURE_SCHEMA, damage_source_kind, first_sustained
 from deadlock_helper.playstyles import STYLE_NUMERIC, fit_hero_styles
 
@@ -179,3 +181,19 @@ def test_hero_stacks_keep_only_the_heros_own_ability():
     ]}
     t = hero_stacks_table(5, info, {3: [775, 776, 777, 778], 14: [1, 2, 3, 4]})
     assert t.to_dicts() == [{"match_id": 5, "player_slot": 1, "stack_ability_id": 775, "ability_stacks": 140.0}]
+
+
+@pytest.mark.parametrize("stored_first", [True, False])
+def test_tables_with_and_without_a_stored_lane_souls_column_read_together(tmp_path, stored_first):
+    """Files from different versions in one table: polars refuses them by default, which broke every page."""
+    from deadlock_helper.build import scan
+    from deadlock_helper.features import with_lane_souls_10
+
+    d = Paths(tmp_path).table_dir("player_features")
+    d.mkdir(parents=True)
+    plain = pl.DataFrame({"match_id": [1], "eco_lasthits": [100.0], "eco_orbs": [50.0]})
+    stored = pl.DataFrame({"match_id": [2], "eco_lasthits": [10.0], "eco_orbs": [5.0], "lane_souls_10": [15.0]})
+    for name, df in zip(("part-0", "part-1"), (stored, plain) if stored_first else (plain, stored)):
+        df.write_parquet(d / f"{name}.parquet")
+    got = with_lane_souls_10(scan(Paths(tmp_path), "player_features")).sort("match_id").collect()
+    assert got["lane_souls_10"].to_list() == [150.0, 15.0]

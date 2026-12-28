@@ -91,7 +91,12 @@ uv run deadlock-helper serve        # http://127.0.0.1:8765, opens a browser tab
   - **Recurring gaps:** measures below leaderboard players in most of your games, one per family.
     Each shows your usual value, players at your level (after `peers`), top players, and
     your usual rank inside your own lobbies.
-  - **Habits:** how you die (alone, outnumbered, enemy half) and items you keep skipping.
+  - **Habits:** how you die (alone, outnumbered, enemy half) and items you keep skipping, plus:
+    - **North star:** your lane (to 9:00) and full-game numbers next to ranked players on the same heroes at a rank
+      you pick (one above yours by default). From deadlock-api.com, so it works without a benchmark; cached a day.
+    - **Lane souls you collected:** the share of a full lane's trooper souls you got by 9:00, and an estimate of
+      where the rest went (dead, base, roaming, far from the wave, denied).
+    - **Damage dealt and taken:** in lane and over the full game, against your lane opponents, game by game.
   - **Training plan:** three habits to practise, written by Claude from those patterns (optional).
   - **Progress:** each measure across your games (souls at 10:00, trooper souls by 10:00, hero damage, structures,
     time dead, team fights, and more), with a 5-game running median next to top players and your level.
@@ -129,7 +134,9 @@ uv run deadlock-helper serve        # http://127.0.0.1:8765, opens a browser tab
     and the best player of each team. The About page explains the formula and how it was chosen
     (`grades.py`, `docs/game-knowledge.md`). Grades also appear on the Overview's game marks, with your
     typical grade for the window.
-  - **Summary:** written review, biggest gaps vs top players, your rank in that lobby.
+  - **Summary:** written review, biggest gaps vs top players, your rank in that lobby, the three cards above for
+    this game, and **reference lanes**: on request, recent ranked wins on your hero in the same lane matchup, with
+    their items to 9:00, a replay, a review and Valve's replay file.
   - **Fights:** every team fight, with what you were doing (fought / died first / dead / not there) and the result.
   - **Deaths:** each with replay links.
   - **Items:** core items skipped or late, counter-items, resists vs damage taken.

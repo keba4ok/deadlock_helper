@@ -12,12 +12,19 @@ from __future__ import annotations
 
 import os
 import threading
+from pathlib import Path
 from typing import Any
 
 import polars as pl
 
 from .config import Paths
 from .extract import TABLES
+
+
+def scan_files(folder: Path) -> pl.LazyFrame:
+    """Every parquet file of a table. Files written by different versions may differ by a column: one the
+    first file lacks is ignored, one a later file lacks reads as null."""
+    return pl.scan_parquet(folder / "*.parquet", extra_columns="ignore", missing_columns="insert")
 
 
 def has_local(paths: Paths, match_id: int) -> bool:
@@ -59,11 +66,11 @@ def scan_mine(paths: Paths, table: str) -> pl.LazyFrame | None:
     local_ids = [int(f.stem) for f in local.glob("*.parquet")] if local.exists() else []
     main = paths.table_dir(table)
     if main.exists() and any(main.glob("*.parquet")):
-        lf = pl.scan_parquet(main / "*.parquet")
+        lf = scan_files(main)
         # a local copy wins: in a benchmark pack the main rows of a game lack its positions
         frames.append(lf.filter(~pl.col("match_id").is_in(local_ids)) if local_ids else lf)
     if local_ids:
-        frames.append(pl.scan_parquet(local / "*.parquet"))
+        frames.append(scan_files(local))
     if not frames:
         return None
     return frames[0] if len(frames) == 1 else pl.concat(frames, how="diagonal_relaxed")

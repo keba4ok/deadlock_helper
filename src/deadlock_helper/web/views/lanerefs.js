@@ -45,17 +45,17 @@ function baselineBanner(d) {
   const b = d.baseline || {};
   const parts = [];
   if (b.exact4 && b.exact4.matches > 0) {
-    const wr = b.exact4.win_rate != null ? `${Math.round(b.exact4.win_rate * 100)}% WR` : "";
+    const wr = b.exact4.win_rate != null ? `${Math.round(b.exact4.win_rate * 100)}% won` : "";
     const nwd = b.exact4.nw_diff_15 != null ? `, avg ${fmtSigned(b.exact4.nw_diff_15)} at 15:00` : "";
-    parts.push(`Exact 4/4 (${yl.my_hero_name} + ${yl.partner_name} vs ${yl.enemy_names.join(" + ")}): ${b.exact4.matches} ${d.min_tier_name} games (${wr}${nwd})`);
+    parts.push(`Same four heroes (${yl.my_hero_name} + ${yl.partner_name} vs ${yl.enemy_names.join(" + ")}): ${b.exact4.matches} ${d.min_tier_name} games (${wr}${nwd})`);
   } else if (yl.partner_name) {
     const allN = b.exact4_all_ranks?.matches ?? 0;
     parts.push(allN > 0
-      ? `Exact 4/4 (${yl.my_hero_name} + ${yl.partner_name} vs ${yl.enemy_names.join(" + ")}): 0 ${d.min_tier_name} games in 30d (${allN} across all ranks)`
-      : `Exact 4/4 (${yl.my_hero_name} + ${yl.partner_name} vs ${yl.enemy_names.join(" + ")}): 0 ranked games in 30d`);
+      ? `Same four heroes (${yl.my_hero_name} + ${yl.partner_name} vs ${yl.enemy_names.join(" + ")}): 0 ${d.min_tier_name} games in 30 days (${allN} across all ranks)`
+      : `Same four heroes (${yl.my_hero_name} + ${yl.partner_name} vs ${yl.enemy_names.join(" + ")}): no ranked games in 30 days`);
   }
   if (b.vs_duo && b.vs_duo.matches > 0) {
-    const wr = b.vs_duo.win_rate != null ? `${Math.round(b.vs_duo.win_rate * 100)}% WR` : "";
+    const wr = b.vs_duo.win_rate != null ? `${Math.round(b.vs_duo.win_rate * 100)}% won` : "";
     const nwd = b.vs_duo.nw_diff_15 != null ? `, avg ${fmtSigned(b.vs_duo.nw_diff_15)} at 15:00` : "";
     parts.push(`${yl.my_hero_name} vs ${yl.enemy_names.join(" + ")} (${d.min_tier_name}): ${b.vs_duo.matches} games (${wr}${nwd})`);
   }
@@ -65,7 +65,7 @@ function baselineBanner(d) {
 
 function refCard(meta, r, yourItemIds) {
   const copyBtn = h("button", {
-    class: "btn-ghost lr-btn",
+    class: "btn small",
     type: "button",
     "data-tip": "Paste in Deadlock → Watch → Search by Match ID for the full 3D in-game replay",
     onclick: () => {
@@ -76,31 +76,32 @@ function refCard(meta, r, yourItemIds) {
   }, `Copy ID ${r.match_id}`);
 
   const demoBtn = h("button", {
-    class: "btn-ghost lr-btn",
+    class: "btn small",
     type: "button",
-    "data-tip": "Fetch direct Valve .dem.bz2 replay download (unzip to Deadlock/game/citadel/replays/ and run playdemo)",
+    "data-tip": "Get Valve's replay file (.dem.bz2): unzip it into Deadlock/game/citadel/replays/ and run playdemo",
     onclick: () => {
       demoBtn.disabled = true;
-      demoBtn.textContent = "Fetching .dem…";
+      demoBtn.textContent = "Looking it up…";
       api(`/api/matches/${r.match_id}/demo`)
         .then((d) => {
-          demoBtn.disabled = false;
+          // a link to click, not window.open: browsers block a popup that opens after a wait
           if (d?.demo_url) {
-            demoBtn.textContent = "Download .dem";
-            window.open(d.demo_url, "_blank", "noopener");
+            const link = h("a", { class: "btn small", href: d.demo_url, target: "_blank", rel: "noopener" }, "Save .dem file");
+            demoBtn.replaceWith(link);
+            link.focus();
           } else {
-            demoBtn.textContent = "Demo expired";
+            demoBtn.textContent = "Replay file expired";
           }
         })
         .catch(() => {
           demoBtn.disabled = false;
-          demoBtn.textContent = "Demo unavailable";
+          demoBtn.textContent = "Not available, retry";
         });
     },
-  }, "Download .dem");
+  }, "Get .dem file");
 
   const leadCls = r.lead9 >= 200 ? "ahead" : r.lead9 <= -200 ? "behind" : "";
-  const ageTxt = r.age_days != null ? (r.age_days < 1 ? "today" : `${Math.round(r.age_days)}d ago`) : "";
+  const ageTxt = r.age_days != null ? (r.age_days < 1 ? "today" : (Math.round(r.age_days) === 1 ? "yesterday" : `${Math.round(r.age_days)} days ago`)) : "";
 
   return h("div", { class: "lr-card" },
     h("div", { class: "lr-card-head" },
@@ -110,8 +111,8 @@ function refCard(meta, r, yourItemIds) {
         r.won_lane ? h("span", { class: "lr-pill good" }, `Won lane (${fmtSigned(r.lead9)})`) : h("span", { class: "lr-pill" }, "Won game"),
         ageTxt ? h("span", { class: "muted small" }, ageTxt) : null),
       h("div", { class: "lr-actions" },
-        h("a", { class: "btn-ghost lr-btn primary", href: `#/match/${r.match_id}?slot=${r.slot}&t=45` }, "Watch 2D replay (0:45)"),
-        h("a", { class: "btn-ghost lr-btn", href: `#/review/${r.match_id}/${r.account_id}` }, "Inspect review"),
+        h("a", { class: "btn small primary", href: `#/match/${r.match_id}?slot=${r.slot}&t=45` }, "Watch replay"),
+        h("a", { class: "btn small", href: `#/review/${r.match_id}/${r.account_id}` }, "Open review"),
         copyBtn,
         demoBtn)),
     h("div", { class: "lr-matchup" },
@@ -119,9 +120,9 @@ function refCard(meta, r, yourItemIds) {
       h("span", { class: "muted small" }, "vs"),
       h("div", { class: "lr-side" }, r.enemies.map((e) => heroChip(meta, e))),
       h("div", { class: "lr-stats" },
-        h("span", {}, h("b", {}, souls(r.nw9)), " NW @9:00"),
-        h("span", { class: leadCls }, h("b", {}, fmtSigned(r.lead9)), " vs lane"),
-        h("span", {}, h("b", {}, r.dmg9.toLocaleString()), " dmg"),
+        h("span", {}, h("b", {}, souls(r.nw9)), " souls at 9:00"),
+        h("span", { class: leadCls }, h("b", {}, fmtSigned(r.lead9)), " vs lane opponents"),
+        h("span", {}, h("b", {}, r.dmg9.toLocaleString()), " damage"),
         h("span", {}, h("b", {}, String(r.deaths9)), r.deaths9 === 1 ? " death" : " deaths"))),
     r.items_9?.length
       ? h("div", { class: "lr-items" },
@@ -149,22 +150,22 @@ export function laneRefsWindow(meta, matchId, accountId) {
     body.replaceChildren(
       h("div", { class: "lr-idle" },
         h("p", { class: "muted", style: { margin: 0 } },
-          "Search recent Ranked wins on deadlock-api.com for this exact 2v2 laneup (falling back to your hero vs. both enemy laners) to compare 0–9:00 items, farm, and watch their replay."),
-        h("button", { class: "btn-ghost lr-btn primary", type: "button", onclick: load }, "Find winning reference lanes")));
+          "Recent ranked wins on your hero in this lane: the same four heroes if there are any, otherwise your hero against the same opponents. Compare items and souls, or watch how they played it."),
+        h("button", { class: "btn small primary", type: "button", onclick: load }, "Find winning lanes")));
   };
 
   const load = () => {
     loaded = true;
     const id = ++reqId;
     body.replaceChildren(h("p", { class: "muted", style: { margin: 0 } },
-      "Searching recent Ranked games for this lane matchup (takes ~3–5 s the first time, cached 24 h)…"));
+      "Searching recent ranked games for this matchup, up to half a minute the first time…"));
     api(`/api/review/${matchId}/${accountId}/lanerefs?min_tier=${minTier}`)
       .then((d) => {
         if (id !== reqId) return;
         if (!d.available) {
           body.replaceChildren(
             h("p", { class: "muted", style: { margin: 0 } }, d.error || "Could not load reference lanes right now."),
-            h("button", { class: "btn-ghost lr-btn", style: { marginTop: "0.6rem" }, type: "button", onclick: load }, "Retry"));
+            h("button", { class: "btn small", style: { marginTop: "0.6rem" }, type: "button", onclick: load }, "Retry"));
           return;
         }
         const yl = d.your_lane;
@@ -178,9 +179,9 @@ export function laneRefsWindow(meta, matchId, accountId) {
           h("div", { class: "lr-yours-head" },
             h("strong", {}, `Your lane (${yl.my_hero_name}${yl.partner_name ? ` + ${yl.partner_name}` : ""} vs ${yl.enemy_names.join(" + ")})`),
             h("div", { class: "lr-stats" },
-              h("span", {}, h("b", {}, souls(yl.nw9)), " NW @9:00"),
-              h("span", { class: yl.lead9 >= 200 ? "ahead" : yl.lead9 <= -200 ? "behind" : "" }, h("b", {}, fmtSigned(yl.lead9)), " vs lane"),
-              h("span", {}, h("b", {}, yl.dmg9.toLocaleString()), " dmg"),
+              h("span", {}, h("b", {}, souls(yl.nw9)), " souls at 9:00"),
+              h("span", { class: yl.lead9 >= 200 ? "ahead" : yl.lead9 <= -200 ? "behind" : "" }, h("b", {}, fmtSigned(yl.lead9)), " vs lane opponents"),
+              h("span", {}, h("b", {}, yl.dmg9.toLocaleString()), " damage"),
               h("span", {}, h("b", {}, String(yl.deaths9)), yl.deaths9 === 1 ? " death" : " deaths"))),
           yl.items_9?.length
             ? h("div", { class: "lr-items" },
@@ -194,7 +195,7 @@ export function laneRefsWindow(meta, matchId, accountId) {
         } else {
           nodes.push(h("div", { class: "lr-list" }, d.refs.map((r) => refCard(meta, r, yourItemIds))));
           nodes.push(h("p", { class: "small muted", style: { marginTop: "0.75rem" } },
-            "Highlighted items weren't in your 0–9:00 build. 2D Replay & full Review open directly inside deadlock-helper; Copy ID pastes into Deadlock → Watch for the 3D replay (games <14 days old)."));
+            "Highlighted items weren't in your 0–9:00 build. To watch in the game, copy the ID and paste it in Deadlock → Watch (games from the last 14 days)."));
         }
         body.replaceChildren(...nodes);
       })
@@ -202,16 +203,16 @@ export function laneRefsWindow(meta, matchId, accountId) {
         if (id !== reqId) return;
         body.replaceChildren(
           h("p", { class: "muted", style: { margin: 0 } }, "Reference lane search failed (deadlock-api.com may be busy)."),
-          h("button", { class: "btn-ghost lr-btn", style: { marginTop: "0.6rem" }, type: "button", onclick: load }, "Retry"));
+          h("button", { class: "btn small", style: { marginTop: "0.6rem" }, type: "button", onclick: load }, "Retry"));
       });
   };
 
   renderIdle();
   return h("section", { class: "window lanerefs", style: { marginTop: "1.6rem" } },
     h("header", { class: "window-title" },
-      h("h2", {}, "Reference lanes: winning replays for this matchup"),
+      h("h2", {}, "Reference lanes: wins in this matchup"),
       h("div", { class: "lr-controls" },
-        h("small", {}, "min rank"),
+        h("small", {}, "rank"),
         select)),
     body);
 }

@@ -1,6 +1,6 @@
 // Ranked hero North Star: compares your laning (0–9:00) and full-game numbers
 // against Ranked players on your hero(es) at a selectable target tier (default: rank + 1 or Ritualist).
-import { api, h, ordinal, souls } from "../ui.js";
+import { api, h, souls } from "../ui.js";
 
 const TIER_KEY = "dh_northstar_tier";
 
@@ -46,8 +46,8 @@ function metricRow(m, showPct) {
   const hiPos = m.p75 != null ? Math.min(100, Math.max(0, (m.p75 / maxVal) * 100)) : null;
   const cls = m.status === "below" ? "behind" : m.status === "above" ? "ahead" : "";
   const tip = m.p25 != null
-    ? `You: ${fmt(m.you, m.unit)} · Ranked middle half (p25–p75): ${fmt(m.p25, m.unit)}–${fmt(m.p75, m.unit)} · Median: ${fmt(m.target, m.unit)}${m.pct != null ? ` (${ordinal(Math.round(m.pct))} percentile)` : ""}`
-    : `You: ${fmt(m.you, m.unit)} · Ranked avg: ${fmt(m.target, m.unit)}${m.std ? ` (±${fmt(m.std, m.unit)})` : ""}`;
+    ? `You: ${fmt(m.you, m.unit)} · Ranked middle half: ${fmt(m.p25, m.unit)}–${fmt(m.p75, m.unit)} · Median: ${fmt(m.target, m.unit)}${m.pct != null ? `, you did better than ${Math.round(m.pct)}% of games` : ""}`
+    : `You: ${fmt(m.you, m.unit)} · Ranked average: ${fmt(m.target, m.unit)}${m.std ? ` (±${fmt(m.std, m.unit)})` : ""}`;
 
   return h("div", { class: "ns-row", "data-tip": tip },
     h("span", { class: "ns-lbl" }, m.label),
@@ -60,7 +60,7 @@ function metricRow(m, showPct) {
       h("span", { class: "ns-mark", style: { left: `${tgtPos}%` } }),
       h("span", { class: `ns-dot ${cls}`, style: { left: `${youPos}%` } })),
     h("span", { class: `ns-delta ${cls}` },
-      showPct && m.pct != null ? ordinal(Math.round(m.pct)) : fmtDelta(m)));
+      showPct && m.pct != null ? `${Math.round(m.pct)}%` : fmtDelta(m)));
 }
 
 function renderCard(slot, d, onTierChange) {
@@ -90,11 +90,11 @@ function renderCard(slot, d, onTierChange) {
     const targetTag = (d.heroes?.length ?? 0) === 1 ? `${d.tier_name} ${d.scope}` : `${d.tier_name} (${d.heroes?.length ?? 0} heroes, weighted)`;
     if (d.weakest?.length) {
       body.push(h("div", { class: "ns-weak" },
-        h("span", { class: "ns-weak-lbl" }, `Weakest vs. ${targetTag}:`),
+        h("span", { class: "ns-weak-lbl" }, `Furthest behind ${targetTag}:`),
         ...d.weakest.map((w) => h("span", { class: "ns-chip" },
           h("b", {}, w.label),
           ` ${fmt(w.you, w.unit)} vs ${fmt(w.target, w.unit)}`,
-          w.pct != null ? h("small", {}, ` (${ordinal(Math.round(w.pct))} pct)`) : h("small", {}, ` (${fmtDelta(w)})`)))));
+          w.pct != null ? h("small", {}, ` (better than ${Math.round(w.pct)}%)`) : h("small", {}, ` (${fmtDelta(w)})`)))));
     } else {
       body.push(h("div", { class: "ns-weak good" },
         h("span", { class: "ns-weak-lbl" }, `On or ahead of ${targetTag} across every tracked measure.`)));
@@ -111,46 +111,46 @@ function renderCard(slot, d, onTierChange) {
       d.laning?.length ? h("div", { class: "ns-panel" },
         h("div", { class: "dm-head" },
           h("h3", {}, "Laning (0–9:00)"),
-          h("small", { class: "muted" }, `${d.tier_name} ranked avg`)),
-        headRow("Target", "Δ"),
+          h("small", { class: "muted" }, `${d.tier_name} average`)),
+        headRow("Target", "Gap"),
         h("div", { class: "ns-list" }, d.laning.map((m) => metricRow(m, false)))) : null,
       d.full_game?.length ? h("div", { class: "ns-panel" },
         h("div", { class: "dm-head" },
           h("h3", {}, "Full game"),
-          h("small", { class: "muted" }, `${d.tier_name} ranked median (p25–p75)`)),
-        headRow("Median", "Pct"),
+          h("small", { class: "muted" }, `${d.tier_name} median`)),
+        headRow("Median", "Beats"),
         h("div", { class: "ns-list" }, d.full_game.map((m) => metricRow(m, true)))) : null));
 
     const sampleNote = d.samples ? `${d.samples.toLocaleString()} Ranked ${d.tier_name} games` : `Ranked ${d.tier_name} games`;
     body.push(h("p", { class: "small muted", style: { marginTop: "0.85rem" } },
-      `Target: ${d.scope} at ${d.tier_name} (${sampleNote} on deadlock-api.com, cached 24 h). `,
-      "Dot = you; vertical tick = ranked target; grey band = middle half (p25–p75). ",
-      "Note: 0–9:00 damage taken isn't published by the ranked curve endpoint — full-game damage taken/min is shown on the right."));
+      `Target: ${d.scope} at ${d.tier_name} (${sampleNote}, from deadlock-api.com). `,
+      "Dot: you. Line: the target. Grey band: their middle half. Damage taken is only published for the full game."));
   }
 
   slot.replaceChildren(h("section", { class: "window northstar" },
     h("header", { class: "window-title" },
-      h("h2", {}, "North star: vs. Ranked players on your hero"),
+      h("h2", {}, (d.heroes?.length ?? 0) > 1 ? "North star: ranked players on your heroes" : "North star: ranked players on your hero"),
       h("div", { class: "ns-controls" },
-        h("small", {}, d.games === 1 ? "this game · target tier" : `${d.games} games · target tier`),
+        h("small", {}, d.games === 1 ? "this game against" : `your last ${d.games} games against`),
         select)),
     h("div", { class: "window-body" }, ...body)));
 }
 
 export function mountNorthStar(slot, urlForTier) {
-  let reqId = 0;
+  // counted on the slot: the Overview mounts twice (before and after your games are read), and a slow
+  // first answer must not replace the second one
   const load = (tier) => {
-    const id = ++reqId;
+    const id = slot.nsRequest = (slot.nsRequest ?? 0) + 1;
     const url = urlForTier(tier);
     slot.classList.add("ns-loading");
     return api(url)
       .then((d) => {
-        if (id !== reqId) return;
+        if (id !== slot.nsRequest) return;
         slot.classList.remove("ns-loading");
         renderCard(slot, d, (nextTier) => load(nextTier));
       })
       .catch(() => {
-        if (id !== reqId) return;
+        if (id !== slot.nsRequest) return;
         slot.classList.remove("ns-loading");
       });
   };
