@@ -3,6 +3,7 @@ import { api, claudeBlock, clock, fmtValue, getMe, getMeta, h, heroName, heroVar
 import { renderBadges } from "./badges.js";
 import { economyWindow, laneExtractionWindow } from "./economy.js";
 import { damageSummaryWindow } from "./damage.js";
+import { mountNorthStar } from "./northstar.js";
 import { renderHeatmap } from "./heatmap.js";
 import { renderLadder } from "./ladder.js";
 import { gradeBadge } from "./grades.js";
@@ -147,6 +148,7 @@ export async function renderMe(view, accountId, params) {
   const falloffSlot = h("div", {});
   const sessionStatsSlot = h("div", {});
   const poolSlot = h("div", {});
+  const northstarSlot = h("div", {});
   const habitsSlot = h("div", {});
   const heroesSlot = h("div", {});
   const sessionsSlot = h("div", {});
@@ -157,7 +159,7 @@ export async function renderMe(view, accountId, params) {
   // what do I study (losses worth a replay). The rest follows in four parts, all shown, with a sticky
   // row of links to jump between them.
   const groups = [
-    ["habits", "Habits", "What keeps coming back in your games, how you die, how steady you are, your bests", [profileSlot, habitsSlot, bestsSlot]],
+    ["habits", "Habits", "What keeps coming back in your games, how you die, how steady you are, your bests", [profileSlot, northstarSlot, habitsSlot, bestsSlot]],
     ["heroes", "Heroes and lanes", "Your heroes, lane matchups and the items you skip", [poolSlot, heroesSlot, planSlot]],
     ["shooting", "Shooting", "Where your bullets land against your gun's fall-off", [falloffSlot]],
     ["sessions", "Sessions", "When you win and lose: situations, sessions and streaks", [sessionStatsSlot, sessionsSlot]],
@@ -207,7 +209,13 @@ export async function renderMe(view, accountId, params) {
   const loadFalloff = () => api(`/api/players/${account}/falloff?${oq}`)
     .then((f) => falloffSlot.replaceChildren(...[falloffCard(f, meta, heroFilter)].filter(Boolean)))
     .catch((err) => console.error("fall-off section:", err));
+  const loadNorthStar = () => mountNorthStar(northstarSlot, (t) => {
+    const nq = new URLSearchParams(oq);
+    if (t != null) nq.set("tier", String(t));
+    return `/api/players/${account}/northstar?${nq}`;
+  });
   loadFalloff();
+  loadNorthStar();
   track(api(`/api/players/${account}/patterns?${q}`), "patterns, deaths, souls and lanes: your recent games are downloaded and reviewed first")
     .then((p) => {
       const { focus, profile, habits, heroes, sessions, plan } = patternsView(p, account, q, meta);
@@ -221,6 +229,7 @@ export async function renderMe(view, accountId, params) {
       if (p.hero_profiles) { heroProfiles = p.hero_profiles; renderStats(); }
       if (p.grades && Object.keys(p.grades).length) { gradeInfo = { grades: p.grades, typical: p.grade_typical }; renderRecord(); }
       loadFalloff();
+      loadNorthStar();
     })
     .catch((err) => patternsError.replaceChildren(h("p", { class: "error" }, `Couldn't read your games: ${err.message}`)));
   return null;

@@ -1,6 +1,7 @@
 // Match review: your game vs leaderboard players on the same hero and playstyle.
 import { economyWindow, laneExtractionWindow } from "./economy.js";
 import { damageSummaryWindow } from "./damage.js";
+import { mountNorthStar } from "./northstar.js";
 import { postGame } from "./postgame.js";
 import { soulsPane } from "./timeline.js";
 import { shootingPane } from "./shooting.js";
@@ -85,6 +86,8 @@ function summaryPane(r, meta, matchId, accountId) {
     note: "Trooper souls split 50/50 into ground orbs and floating orbs (or 100% instant on melee kills / Mina's Rake)." });
   const laneEx = laneExtractionWindow(r.lane_extraction);
   const dmgSum = damageSummaryWindow(r.damage_summary);
+  const nsSlot = h("div", { style: { marginTop: "1.6rem" } });
+  mountNorthStar(nsSlot, (t) => `/api/review/${matchId}/${accountId}/northstar${t ? `?tier=${t}` : ""}`);
   const mvp = r.story?.mvp ?? null;
   const cards = findingCards(r.story, matchId, r.player.slot, r.player.account_id);
   const grade = gradeCard(meta, r.grade, r.lobby_grades, { gameMvp: mvp ? (mvp[String(r.player.slot)] ?? 0) : null, mvpBySlot: mvp });
@@ -100,6 +103,7 @@ function summaryPane(r, meta, matchId, accountId) {
     econ ? h("div", { style: { marginTop: "1.6rem" } }, econ) : null,
     laneEx ? h("div", { style: { marginTop: "1.6rem" } }, laneEx) : null,
     dmgSum ? h("div", { style: { marginTop: "1.6rem" } }, dmgSum) : null,
+    nsSlot,
     written ? h("div", { style: { marginTop: "1.6rem" } }, written) : null);  // the optional Claude rewrite, last
 }
 
