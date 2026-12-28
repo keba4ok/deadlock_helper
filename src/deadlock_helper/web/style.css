@@ -2413,7 +2413,7 @@ button.gr-player:hover { background: #ffffff0d; }
 .damage-summary .le-games { margin-top: 1.1rem; }
 .damage-summary .le-table td.num, .damage-summary .le-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* ranked hero north star */
-.northstar { margin-bottom: 1.8rem; }
+.ov-page .northstar { margin: 2.6rem 0 4rem; }  /* on the Overview it stands between two sections; a review spaces its own cards */
 .ns-loading { opacity: 0.65; transition: opacity 0.15s ease; }
 .ns-controls { display: flex; align-items: center; gap: 0.55rem; }
 .ns-controls select { font-size: var(--fs-s); }
