@@ -2,6 +2,7 @@
 import { economyWindow, laneExtractionWindow } from "./economy.js";
 import { damageSummaryWindow } from "./damage.js";
 import { mountNorthStar } from "./northstar.js";
+import { laneRefsWindow } from "./lanerefs.js";
 import { postGame } from "./postgame.js";
 import { soulsPane } from "./timeline.js";
 import { shootingPane } from "./shooting.js";
@@ -104,6 +105,7 @@ function summaryPane(r, meta, matchId, accountId) {
     laneEx ? h("div", { style: { marginTop: "1.6rem" } }, laneEx) : null,
     dmgSum ? h("div", { style: { marginTop: "1.6rem" } }, dmgSum) : null,
     nsSlot,
+    laneRefsWindow(meta, matchId, accountId),
     written ? h("div", { style: { marginTop: "1.6rem" } }, written) : null);  // the optional Claude rewrite, last
 }
 
