@@ -97,6 +97,10 @@ uv run deadlock-helper serve        # http://127.0.0.1:8765, opens a browser tab
     - **Lane souls you collected:** the share of a full lane's trooper souls you got by 9:00, and an estimate of
       where the rest went (dead, base, roaming, far from the wave, denied).
     - **Damage dealt and taken:** in lane and over the full game, against your lane opponents, game by game.
+  - **Heroes that suit you** (under Heroes and lanes): your habits over the last 30 games next to what's usual on the
+    same heroes in your own matches, the heroes those habits fit best, one they don't, and why. Things you don't do
+    count too. Heroes you already play are judged mostly on your results there. How it's built and how well it
+    predicts: `herofit.py`, `docs/game-knowledge.md`.
   - **Training plan:** three habits to practise, written by Claude from those patterns (optional).
   - **Progress:** each measure across your games (souls at 10:00, trooper souls by 10:00, hero damage, structures,
     time dead, team fights, and more), with a 5-game running median next to top players and your level.

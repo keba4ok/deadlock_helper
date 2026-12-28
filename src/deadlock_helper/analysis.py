@@ -907,6 +907,21 @@ class Dataset:
             self._summaries["grades"] = cached_reference(self.paths.root / "cache" / "grades", "|".join(self._version or ()), self.grade_rows)
         return self._summaries["grades"]
 
+    def hero_fit_model(self) -> dict[str, Any] | None:
+        """Which habits go with which heroes (herofit.py), cached per data version."""
+        from . import herofit
+
+        ref = self.grade_reference()
+        if ref is None:
+            return None
+
+        def rows() -> pl.DataFrame:
+            return herofit.habit_rows(lambda t: scan(self.paths, t) if any(self.paths.table_dir(t).glob("*.parquet")) else None, None, ref["q"])
+
+        if "herofit" not in self._summaries:
+            self._summaries["herofit"] = herofit.cached_model(self.paths.root / "cache" / "herofit", "|".join(self._version or ()), rows)
+        return self._summaries["herofit"]
+
     def _with_stacks(self, frame: pl.DataFrame) -> pl.DataFrame:
         """Join the per-player tables built after player_features (player_extra, hero_stacks, bullet_range)
         onto rows of it, so every benchmark group (top players, your level, a rank tier) has the same measures."""

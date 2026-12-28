@@ -1031,6 +1031,27 @@ def create_app(paths: Paths, local_only: bool = False) -> FastAPI:
             tier=tier, player_tier=dataset.level_tier(account_id),
         ))
 
+    @app.get("/api/players/{account_id}/herofit")
+    def get_hero_fit(account_id: int) -> Response:
+        """Heroes that suit how this account plays, from its newest 30 games; a hero it already plays
+        is judged mostly on its results there, reaching further back when it needs more games (herofit.py)."""
+        from . import herofit
+
+        model = dataset.hero_fit_model()
+        remote, note = remote_history(account_id)
+        games = [(int(m["match_id"]), int(m["hero_id"])) for m in overview.normal_games(remote, None)][:herofit.REACH]
+        if model is None or not games:
+            return _json({"games": len(games), "min_games": herofit.MIN_GAMES, "style": None, "picks": [], "clash": None, "own": [],
+                          "available": model is not None, "note": note})
+        want = {m for m, _ in games[:herofit.WINDOW]}
+        for h in herofit.main_heroes(games):
+            want |= set(herofit.others_needed(games, h)) | set(herofit.own_needed(games, h))
+        ids = [m for m, _ in games if m in want]
+        lb = leaderboard()
+        ensure_built(paths, ids, built_ids(), lambda doc: extract_match(doc, geom, assets, lb))
+        rows = herofit.habit_rows(lambda t: scan_mine(paths, t), ids, dataset.grade_reference()["q"])
+        return _json({**herofit.player_view(model, rows, account_id, games, dataset.level_tier(account_id)), "available": True, "note": note})
+
     @app.get("/api/review/{match_id}/{account_id}/northstar")
     def get_review_northstar(match_id: int, account_id: int, tier: int | None = Query(None, ge=1, le=11)) -> Response:
         from .northstar import build_north_star

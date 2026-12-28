@@ -4,6 +4,7 @@ import { renderBadges } from "./badges.js";
 import { economyWindow, laneExtractionWindow } from "./economy.js";
 import { damageSummaryWindow } from "./damage.js";
 import { mountNorthStar } from "./northstar.js";
+import { heroFitCard } from "./herofit.js";
 import { renderHeatmap } from "./heatmap.js";
 import { renderLadder } from "./ladder.js";
 import { gradeBadge } from "./grades.js";
@@ -151,6 +152,7 @@ export async function renderMe(view, accountId, params) {
   const northstarSlot = h("div", {});
   const habitsSlot = h("div", {});
   const heroesSlot = h("div", {});
+  const fitSlot = h("div", {});
   const sessionsSlot = h("div", {});
   const patternsError = h("div", {});
   const bestsSlot = h("div", {});
@@ -160,7 +162,7 @@ export async function renderMe(view, accountId, params) {
   // row of links to jump between them.
   const groups = [
     ["habits", "Habits", "What keeps coming back in your games, how you die, how steady you are, your bests", [profileSlot, northstarSlot, habitsSlot, bestsSlot]],
-    ["heroes", "Heroes and lanes", "Your heroes, lane matchups and the items you skip", [poolSlot, heroesSlot, planSlot]],
+    ["heroes", "Heroes and lanes", "Your heroes, the ones that suit you, lane matchups and the items you skip", [poolSlot, fitSlot, heroesSlot, planSlot]],
     ["shooting", "Shooting", "Where your bullets land against your gun's fall-off", [falloffSlot]],
     ["sessions", "Sessions", "When you win and lose: situations, sessions and streaks", [sessionStatsSlot, sessionsSlot]],
   ];
@@ -214,6 +216,10 @@ export async function renderMe(view, accountId, params) {
     if (t != null) nq.set("tier", String(t));
     return `/api/players/${account}/northstar?${nq}`;
   });
+  // heroes that suit you: all heroes only; after the patterns, which download most of the games it reads
+  const loadHeroFit = () => heroFilter || track(api(`/api/players/${account}/herofit`), "heroes that suit your style")
+    .then((d) => fitSlot.replaceChildren(...[heroFitCard(meta, d, own)].filter(Boolean)))
+    .catch((err) => console.error("heroes that suit you:", err));
   loadFalloff();
   loadNorthStar();
   track(api(`/api/players/${account}/patterns?${q}`), "patterns, deaths, souls and lanes: your recent games are downloaded and reviewed first")
@@ -230,6 +236,7 @@ export async function renderMe(view, accountId, params) {
       if (p.grades && Object.keys(p.grades).length) { gradeInfo = { grades: p.grades, typical: p.grade_typical }; renderRecord(); }
       loadFalloff();
       loadNorthStar();
+      loadHeroFit();
     })
     .catch((err) => patternsError.replaceChildren(h("p", { class: "error" }, `Couldn't read your games: ${err.message}`)));
   return null;

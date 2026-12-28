@@ -225,3 +225,29 @@ Per-game letter grades (S, A+ … C-, D, F; `grades.py`; explained to players on
   grades, HLTV's equal-weight components; the common complaints (supports undervalued, unexplained
   grades, grades that follow the result) led to ally healing and objective damage in the measures, a
   per-category breakdown on every grade and the team component.
+
+## Heroes that suit you
+
+`herofit.py`. 34 habits per game (team fights joined, lane swaps, headshots, parries, objective damage, time in the
+jungle, ...), each against the hero's usual value. They carry over between a player's heroes (correlation 0.3–0.7), so
+habits on some heroes say something about others. Dropped for not carrying over: ability, item and healing shares,
+builds, dying alone or outnumbered.
+
+- **A hero's match** = habits × what goes better on that hero than on the player's others, plus which heroes people with
+  those habits keep playing. Shown as a percentile among benchmark players.
+- **Your habits** come from the newest 30 games: the profile of an account's first games agreed much less with its
+  newest ones (0.74) than the last 20 or 40 did (0.96, one account). They are measured against the other players of the
+  same matches, because habits differ by rank.
+- **Heroes you play** are judged on results: the game grade's score there, n / (n + 2) after n games, style for the
+  rest. Both parts reach back past 30 games (to 60) when there are too few.
+
+| Tested on players kept out of the fit, later games only | All pairs | Clearest fifth |
+|---|---|---|
+| Style, any two heroes | 54% | 58% (56–61%) |
+| Style, heroes new to the player | 54% | 57% (51–63%) |
+| Own results, both heroes played 5+ games | 60% | 72% |
+| Results with style, as used | 60% | 73% |
+
+Each number: how often the hero with the better match was the better-graded one (50% is chance). The gap in win rate was
+about a point, so the card promises style, not wins. Only 37 players below rank tier 7 had enough games to check, which is too
+few to be sure there.
